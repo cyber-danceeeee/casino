@@ -186,7 +186,7 @@ func isRetryable(err error) bool {
 }
 
 func RedactSensitive(value string) string {
-	pattern := regexp.MustCompile(`(?i)((api_login|api_password|salt_key|password|key|token)(["']?\s*[:=]\s*))(("[^"]*")|('[^']*')|([^&\s,}]+))`)
+	pattern := regexp.MustCompile(`(?i)((api_login|api_password|salt_key|user_password|password|email|phone|key|token)(["']?\s*[:=]\s*))(("[^"]*")|('[^']*')|([^&\s,}]+))`)
 	return pattern.ReplaceAllString(value, `${1}"REDACTED"`)
 }
 
@@ -220,7 +220,7 @@ func traceRequestJSON(trace *apiCallTrace) string {
 		return ""
 	}
 	raw, _ := json.Marshal(trace.Request)
-	return string(raw)
+	return RedactSensitive(string(raw))
 }
 
 func traceResponseJSON(trace *apiCallTrace) string {

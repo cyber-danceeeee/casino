@@ -102,6 +102,8 @@ func TestProviderCreatePlayer(t *testing.T) {
 		var payload map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&payload))
 		require.Equal(t, "createPlayer", payload["method"])
+		require.Equal(t, "player@example.test", payload["email"])
+		require.Equal(t, "+628123456789", payload["phone"])
 		require.Equal(t, "sa_1", payload["user_username"])
 		require.Equal(t, "MXN", payload["currency"])
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": 0, "response": map[string]any{}})
@@ -110,7 +112,7 @@ func TestProviderCreatePlayer(t *testing.T) {
 
 	provider := NewProvider(Config{Enabled: true, APIBaseURL: server.URL, APILogin: "login", APIPassword: "password"}, nil)
 	player, err := provider.CreatePlayer(context.Background(), domain.CreatePlayerRequest{
-		UserID: "1", ExternalPlayerID: "sa_1", ProviderPlayerPassword: "secret", Currency: "MXN",
+		PlayerContact: domain.PlayerContact{Email: "player@example.test", Phone: "+628123456789"}, UserID: "1", ExternalPlayerID: "sa_1", ProviderPlayerPassword: "secret", Currency: "MXN",
 	})
 	require.NoError(t, err)
 	require.Equal(t, "sa_1", player.ProviderPlayerID)
@@ -121,6 +123,10 @@ func TestProviderLaunchURLMapping(t *testing.T) {
 		var payload map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&payload))
 		require.Equal(t, "getGame", payload["method"])
+		require.Equal(t, "player@example.test", payload["email"])
+		require.Equal(t, "+628123456789", payload["phone"])
+		require.Equal(t, "ID", payload["country"])
+		require.Equal(t, "mobile", payload["device"])
 		require.Equal(t, "studio/Game", payload["gameid"])
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"error": 0,
@@ -133,10 +139,13 @@ func TestProviderLaunchURLMapping(t *testing.T) {
 
 	provider := NewProvider(Config{Enabled: true, APIBaseURL: server.URL, APILogin: "login", APIPassword: "password"}, nil)
 	result, err := provider.LaunchGame(context.Background(), domain.LaunchGameRequest{
-		ProviderGameID: "studio/Game", ProviderPlayerID: "sa_1", ProviderPlayerPassword: "secret", Currency: "MXN", Language: "es",
+		PlayerContact: domain.PlayerContact{Email: "player@example.test", Phone: "+628123456789"}, Country: "ID", Device: "mobile", ProviderGameID: "studio/Game", ProviderPlayerID: "sa_1", ProviderPlayerPassword: "secret", Currency: "MXN", Language: "es",
 	})
 	require.NoError(t, err)
 	require.Equal(t, "https://launch.example/game", result.LaunchURL)
+	require.NotContains(t, result.ProviderRequestTrace, "player@example.test")
+	require.NotContains(t, result.ProviderRequestTrace, "+628123456789")
+	require.NotContains(t, result.ProviderRequestTrace, `"secret"`)
 }
 
 func TestProviderDemoLaunchURLMapping(t *testing.T) {
@@ -191,4 +200,25 @@ func TestProviderErrorIsNotSupportedForBalance(t *testing.T) {
 	provider := NewProvider(Config{Enabled: true}, nil)
 	_, err := provider.GetProviderBalance(context.Background())
 	require.True(t, errors.Is(err, domain.ErrNotSupported))
+}
+
+func TestContactIsRequiredBeforeOutboundRealCalls(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++ }))
+	defer server.Close()
+	provider := NewProvider(Config{Enabled: true, APIBaseURL: server.URL, APILogin: "fake", APIPassword: "fake"}, nil)
+	for _, contact := range []domain.PlayerContact{{}, {Email: "invalid", Phone: "+628123456789"}, {Email: "member@example.test", Phone: "08123456789"}} {
+		_, err := provider.CreatePlayer(context.Background(), domain.CreatePlayerRequest{PlayerContact: contact})
+		require.Error(t, err)
+		_, err = provider.LaunchGame(context.Background(), domain.LaunchGameRequest{PlayerContact: contact})
+		require.Error(t, err)
+	}
+	require.Zero(t, calls)
+}
+func TestLaunchResponseAcceptsDocumentedStringAndExistingObject(t *testing.T) {
+	for _, raw := range []string{`"https://launch.example/game"`, `{"gameurl":"https://launch.example/game"}`} {
+		value, err := parseLaunchResponse(json.RawMessage(raw))
+		require.NoError(t, err)
+		require.Equal(t, "https://launch.example/game", value)
+	}
 }

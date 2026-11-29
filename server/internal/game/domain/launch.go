@@ -3,6 +3,7 @@ package domain
 import "time"
 
 type LaunchGameRequest struct {
+	PlayerContact
 	ProviderCode   string
 	ProviderGameID string
 	UserID         string

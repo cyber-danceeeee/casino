@@ -20,6 +20,7 @@ import (
 	"casino/internal/game/repository"
 	"casino/internal/hotranking"
 	"casino/internal/model"
+	"casino/internal/playercontact"
 )
 
 const (
@@ -192,7 +193,12 @@ func (s *LaunchService) Launch(ctx context.Context, req LaunchRequest) (*domain.
 		return result, nil
 	}
 
-	player, err := s.ensureProviderPlayer(ctx, provider, req)
+	contact, err := s.resolvePlayerContact(ctx, provider, req)
+	if err != nil {
+		_ = s.markLaunchFailed(ctx, log, err.Error(), "", "")
+		return nil, err
+	}
+	player, err := s.ensureProviderPlayer(ctx, provider, req, contact)
 	if err != nil {
 		requestTrace, responseTrace := launchErrorTrace(err)
 		_ = s.markLaunchFailed(ctx, log, err.Error(), requestTrace, responseTrace)
@@ -202,6 +208,7 @@ func (s *LaunchService) Launch(ctx context.Context, req LaunchRequest) (*domain.
 	launchRequestKey := fmt.Sprintf("%d:%s", req.UserID, req.SessionID)
 	value, err, _ := s.launches.Do(launchRequestKey, func() (any, error) {
 		return provider.LaunchGame(ctx, domain.LaunchGameRequest{
+			PlayerContact:          contact,
 			ProviderCode:           req.ProviderCode,
 			ProviderGameID:         game.ProviderGameCode,
 			UserID:                 fmt.Sprintf("%d", req.UserID),
@@ -305,7 +312,28 @@ func (s *LaunchService) resolveLaunchCountry(ctx context.Context, req LaunchRequ
 	}, nil
 }
 
-func (s *LaunchService) ensureProviderPlayer(ctx context.Context, provider domain.GameProvider, req LaunchRequest) (*model.GameProviderPlayers, error) {
+func (s *LaunchService) resolvePlayerContact(ctx context.Context, provider domain.GameProvider, req LaunchRequest) (domain.PlayerContact, error) {
+	policy, ok := provider.(domain.PlayerContactRequirement)
+	if !ok || !policy.RequiresPlayerContact() {
+		return domain.PlayerContact{}, nil
+	}
+	var user model.GameUsers
+	if err := content.ApplySite(s.repo.DB().WithContext(ctx).Model(&model.GameUsers{}), "", launchScope(req)).
+		Select("email", "phone", "phone_country_code").Where("id=? AND deleted_at IS NULL", req.UserID).Take(&user).Error; err != nil {
+		return domain.PlayerContact{}, err
+	}
+	phone, ok := playercontact.InternationalPhone(user.PhoneCountryCode, user.Phone)
+	if !ok {
+		return domain.PlayerContact{}, domain.NewWalletError(domain.WalletErrorPlayerPhoneRequired, "Please contact support to complete your registered phone number.", nil)
+	}
+	email, ok := playercontact.Email(user.Email)
+	if !ok {
+		return domain.PlayerContact{}, domain.NewWalletError(domain.WalletErrorPlayerContactRequired, "Please add your email address before playing this game.", nil)
+	}
+	return domain.PlayerContact{Email: email, Phone: phone}, nil
+}
+
+func (s *LaunchService) ensureProviderPlayer(ctx context.Context, provider domain.GameProvider, req LaunchRequest, contact domain.PlayerContact) (*model.GameProviderPlayers, error) {
 	scope := launchScope(req)
 	existing, err := s.repo.PlayerMapping(ctx, scope, req.ProviderCode, req.UserID, req.Currency)
 	if err == nil {
@@ -326,6 +354,7 @@ func (s *LaunchService) ensureProviderPlayer(ctx context.Context, provider domai
 		Status:                 1,
 	}
 	_, err = provider.CreatePlayer(ctx, domain.CreatePlayerRequest{
+		PlayerContact:          contact,
 		ProviderCode:           req.ProviderCode,
 		UserID:                 fmt.Sprintf("%d", req.UserID),
 		ExternalPlayerID:       mapping.ProviderPlayerID,

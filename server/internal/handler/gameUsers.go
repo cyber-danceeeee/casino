@@ -33,6 +33,8 @@ type GameUsersHandler interface {
 	Logout(c *gin.Context)
 	Me(c *gin.Context)
 	Profile(c *gin.Context)
+	GetPlayerContact(c *gin.Context)
+	SavePlayerContact(c *gin.Context)
 	PendingRewards(c *gin.Context)
 	ClaimPendingReward(c *gin.Context)
 	ClaimRegisterReward(c *gin.Context)

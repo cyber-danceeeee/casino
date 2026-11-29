@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"casino/internal/game/domain"
+	"casino/internal/playercontact"
 )
 
 type Provider struct {
@@ -23,6 +24,8 @@ func NewProvider(cfg Config, client *Client) *Provider {
 func (p *Provider) Code() string {
 	return Code
 }
+
+func (p *Provider) RequiresPlayerContact() bool { return true }
 
 func (p *Provider) CurrencyMapping() domain.CurrencyMapper {
 	return currencyMapper{}
@@ -45,7 +48,12 @@ func (p *Provider) GetGames(ctx context.Context, req domain.GetGamesRequest) ([]
 }
 
 func (p *Provider) CreatePlayer(ctx context.Context, req domain.CreatePlayerRequest) (*domain.ProviderPlayer, error) {
+	contact, err := validatedPlayerContact(req.PlayerContact)
+	if err != nil {
+		return nil, err
+	}
 	payload := apiRequest{
+		"email": contact.Email, "phone": contact.Phone,
 		"user_username": req.ExternalPlayerID,
 		"user_password": req.ProviderPlayerPassword,
 		"currency":      req.Currency,
@@ -62,7 +70,12 @@ func (p *Provider) CreatePlayer(ctx context.Context, req domain.CreatePlayerRequ
 }
 
 func (p *Provider) LaunchGame(ctx context.Context, req domain.LaunchGameRequest) (*domain.LaunchGameResult, error) {
+	contact, err := validatedPlayerContact(req.PlayerContact)
+	if err != nil {
+		return nil, err
+	}
 	payload := apiRequest{
+		"email": contact.Email, "phone": contact.Phone, "country": req.Country, "device": providerDevice(req.Device),
 		"user_username": req.ProviderPlayerID,
 		"user_password": req.ProviderPlayerPassword,
 		"gameid":        req.ProviderGameID,
@@ -124,7 +137,26 @@ type launchResponse struct {
 	GameURL string `json:"gameurl"`
 }
 
+func validatedPlayerContact(contact domain.PlayerContact) (domain.PlayerContact, error) {
+	email, emailOK := playercontact.Email(contact.Email)
+	phone, phoneOK := playercontact.InternationalPhone("", contact.Phone)
+	if !emailOK || !phoneOK {
+		return domain.PlayerContact{}, domain.NewWalletError(domain.WalletErrorPlayerContactRequired, "Please complete your email and registered phone before playing.", nil)
+	}
+	return domain.PlayerContact{Email: email, Phone: phone}, nil
+}
+func providerDevice(value string) string {
+	if strings.EqualFold(value, "mobile") {
+		return "mobile"
+	}
+	return "desktop"
+}
+
 func parseLaunchResponse(raw json.RawMessage) (string, error) {
+	var direct string
+	if json.Unmarshal(raw, &direct) == nil && strings.TrimSpace(direct) != "" {
+		return strings.TrimSpace(direct), nil
+	}
 	var response launchResponse
 	if err := json.Unmarshal(raw, &response); err != nil {
 		return "", err

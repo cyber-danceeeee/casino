@@ -50,7 +50,7 @@ func launchMarketDB(t *testing.T) (*gorm.DB, *LaunchService, *marketLaunchProvid
 	sqlDB, _ := db.DB()
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { sqlDB.Close() })
-	for _, modelValue := range []any{&model.GameGameProviders{}, &model.GameGames{}, &model.GameUsers{}, &model.GameUserWallets{}, &model.GameGameLaunchLogs{}} {
+	for _, modelValue := range []any{&model.GameGameProviders{}, &model.GameGames{}, &model.GameUsers{}, &model.GameUserWallets{}, &model.GameGameLaunchLogs{}, &model.GameProviderPlayers{}} {
 		stmt := &gorm.Statement{DB: db}
 		require.NoError(t, stmt.Parse(modelValue))
 		columns := []string{}
@@ -138,4 +138,50 @@ func TestManualGameMaintenanceBlocksDemoAndRealLaunchBeforeSupplierCalls(t *test
 		require.Equal(t, domain.WalletErrorGameMaintenance, walletError.Code)
 		require.Zero(t, supplier.calls)
 	}
+}
+
+type contactLaunchProvider struct {
+	marketLaunchProvider
+	creates  []domain.CreatePlayerRequest
+	launches []domain.LaunchGameRequest
+}
+
+func (*contactLaunchProvider) RequiresPlayerContact() bool { return true }
+func (p *contactLaunchProvider) CreatePlayer(_ context.Context, r domain.CreatePlayerRequest) (*domain.ProviderPlayer, error) {
+	p.creates = append(p.creates, r)
+	return &domain.ProviderPlayer{}, nil
+}
+func (p *contactLaunchProvider) LaunchGame(_ context.Context, r domain.LaunchGameRequest) (*domain.LaunchGameResult, error) {
+	p.launches = append(p.launches, r)
+	return &domain.LaunchGameResult{LaunchURL: "https://play.example.test"}, nil
+}
+func TestPlayerContactIsLoadedForNewAndExistingProviderPlayers(t *testing.T) {
+	db, svc, _ := launchMarketDB(t)
+	p := &contactLaunchProvider{}
+	registry := provider.NewRegistry()
+	require.NoError(t, registry.Register(p))
+	svc.registry = registry
+	require.NoError(t, db.Model(&model.GameUsers{}).Where("id=1").Updates(map[string]any{"phone_country_code": "+62", "phone": "08123456789"}).Error)
+	req := LaunchRequest{ProviderCode: p.Code(), GameID: "upstream-game", UserID: 1, SessionID: "contact-fixture"}
+	_, err := svc.Launch(context.Background(), req)
+	var walletError *domain.WalletError
+	require.ErrorAs(t, err, &walletError)
+	require.Equal(t, domain.WalletErrorPlayerContactRequired, walletError.Code)
+	require.Empty(t, p.creates)
+	require.Empty(t, p.launches)
+	require.NoError(t, db.Model(&model.GameUsers{}).Where("id=1").Update("email", "member@example.test").Error)
+	_, err = svc.Launch(context.Background(), req)
+	require.NoError(t, err)
+	require.Len(t, p.creates, 1)
+	require.Len(t, p.launches, 1)
+	require.Equal(t, domain.PlayerContact{Email: "member@example.test", Phone: "+628123456789"}, p.creates[0].PlayerContact)
+	require.Equal(t, p.creates[0].PlayerContact, p.launches[0].PlayerContact)
+	require.NoError(t, db.Model(&model.GameUsers{}).Where("id=1").Update("email", "updated@example.test").Error)
+	req.SessionID = "contact-existing-fixture"
+	_, err = svc.Launch(context.Background(), req)
+	require.NoError(t, err)
+	require.Len(t, p.creates, 1)
+	require.Len(t, p.launches, 2)
+	require.Equal(t, "updated@example.test", p.launches[1].Email)
+	require.Equal(t, "+628123456789", p.launches[1].Phone)
 }

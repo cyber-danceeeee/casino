@@ -5,7 +5,7 @@ import loadingAnimation from '../assets/lottie/lottie-loading.json'
 import GameDepositSheet from '../components/GameDepositSheet.vue'
 import LottiePlayer from '../components/LottiePlayer.vue'
 import { refreshMockUser } from '../mock/session'
-import { h5Api, type H5GameSessionExitReason } from '../services/h5Api'
+import { H5ApiError, h5Api, type H5GameSessionExitReason } from '../services/h5Api'
 import { runtimeConfig } from '../services/runtimeConfig'
 
 const route = useRoute()
@@ -28,6 +28,26 @@ const favoriteBusy = ref(false)
 const depositSheetVisible = ref(false)
 const launchBusy = ref(false)
 const launchError = ref('')
+const contactRequired = ref(false)
+const contactEmail = ref('')
+const contactPhone = ref('')
+const contactError = ref('')
+const contactSaving = ref(false)
+const contactReady = ref(false)
+const saveContactAndRetry = async () => {
+  if (contactSaving.value || !contactReady.value) return
+  const routeKey = launchRouteKey.value
+  contactSaving.value = true
+  contactError.value = ''
+  try {
+    await h5Api.savePlayerContact(contactEmail.value.trim())
+    if (routeKey === launchRouteKey.value) await startLaunch(true)
+  } catch (error) {
+    if (routeKey === launchRouteKey.value) contactError.value = error instanceof Error ? error.message : 'Unable to save your email.'
+  } finally {
+    contactSaving.value = false
+  }
+}
 const quickSide = ref<'left' | 'right'>('left')
 const quickPosition = ref({ x: 0, y: 0 })
 const quickWidth = ref(0)
@@ -290,6 +310,9 @@ const startLaunch = async (force = false) => {
   launchedRouteKey = routeKey
   const sequence = ++launchSequence
   launchError.value = ''
+  contactRequired.value = false
+  contactReady.value = false
+  contactError.value = ''
 
   await closeGameSession('SYSTEM_CLOSE')
   if (sequence !== launchSequence) return
@@ -336,6 +359,19 @@ const startLaunch = async (force = false) => {
     if (sequence !== launchSequence) return
     console.warn('[game] launch failed.', error)
     launchError.value = error instanceof Error ? error.message : 'Game launch failed'
+    if (error instanceof H5ApiError && error.errorCode === 'PLAYER_CONTACT_REQUIRED') {
+      contactRequired.value = true
+      try {
+        const contact = await h5Api.getPlayerContact()
+        if (sequence !== launchSequence) return
+        contactEmail.value = contact.email
+        contactPhone.value = contact.phone
+        contactReady.value = contact.phoneComplete
+        if (!contact.phoneComplete) contactError.value = 'Please contact support to complete your registered phone number.'
+      } catch {
+        if (sequence === launchSequence) contactError.value = 'Unable to load your details. Please try again.'
+      }
+    }
   } finally {
     if (sequence === launchSequence) {
       launchBusy.value = false
@@ -387,9 +423,16 @@ const viewDepositOrder = () => {
 
     <main v-else class="game-play__loading" aria-label="Loading game">
       <section v-if="launchError" class="game-play__error" role="alert">
-        <strong>Game launch failed</strong>
-        <p>{{ launchError }}</p>
-        <button type="button" @click="startLaunch(true)">Retry</button>
+        <strong>{{ contactRequired ? 'Complete your game details' : 'Game launch failed' }}</strong>
+        <p>{{ contactRequired ? 'Please provide your email address to continue playing.' : launchError }}</p>
+        <form v-if="contactRequired" class="game-play__contact" @submit.prevent="saveContactAndRetry">
+          <label>Email address<input v-model="contactEmail" type="email" autocomplete="email" maxlength="190" required :disabled="!contactReady || contactSaving" /></label>
+          <label v-if="contactPhone">Registered phone<input :value="contactPhone" type="tel" readonly /></label>
+          <p v-if="contactError" role="alert">{{ contactError }}</p>
+          <button v-if="contactReady" type="submit" :disabled="contactSaving">{{ contactSaving ? 'Saving…' : 'Save and continue' }}</button>
+          <button v-else type="button" @click="startLaunch(true)">Retry</button>
+        </form>
+        <button v-else type="button" @click="startLaunch(true)">Retry</button>
       </section>
       <div v-else class="game-play__lottie">
         <LottiePlayer :animation-data="loadingAnimation" :loop="true" :autoplay="true" />
@@ -483,6 +526,8 @@ const viewDepositOrder = () => {
 </template>
 
 <style scoped lang="scss">
+.game-play__contact { display: grid; gap: 14px; width: min(320px, 85vw); text-align: left; label { display: grid; gap: 6px; font-size: 13px; } input { width: 100%; box-sizing: border-box; border: 1px solid #435875; border-radius: 8px; padding: 12px; color: #fff; background: #142237; } input[readonly] { color: #a5b8cf; } button { width: 100%; } p { color: #ffbaab; } }
+
 .game-play {
   position: relative;
   min-height: 100vh;
