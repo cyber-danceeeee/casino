@@ -18,6 +18,18 @@ func Email(value string) (string, bool) {
 	return value, true
 }
 
+// ProviderEmail uses an existing address or a stable phone-based upstream alias.
+// The alias is sent to the supplier only; it does not change the member record.
+func ProviderEmail(email, internationalPhone string) (string, bool) {
+	if value, ok := Email(email); ok {
+		return value, true
+	}
+	if !e164.MatchString(internationalPhone) {
+		return "", false
+	}
+	return strings.TrimPrefix(internationalPhone, "+") + "@soranopro.com", true
+}
+
 // InternationalPhone preserves explicit international numbers. National numbers
 // use the member's stored calling code; an Indonesian trunk zero is removed.
 func InternationalPhone(callingCode, number string) (string, bool) {

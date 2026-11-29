@@ -35,11 +35,11 @@ Implemented methods:
 
 ## Player contact information
 
-The current [official API reference](https://softaggregator.com/docs.html) requires a real player email and an international-format phone for `createPlayer` and `getGame`. Demo play does not require them.
+The current [official API reference](https://softaggregator.com/docs.html) requires a player email and an international-format phone for `createPlayer` and `getGame`. Demo play does not require them.
 
 The launch service reads these values from the authenticated member record, rather than trusting launch request fields. Registered Indonesian numbers such as `08123456789`, `8123456789` and `628123456789`, with calling code `+62`, are normalized to `+628123456789`. An explicit international number is preserved. The adapter sends `email` and `phone` for both new and existing supplier accounts on every real launch; existing mappings do not need to be deleted or recreated. `country` and the normalized `mobile`/`desktop` device are also supplied to `getGame`.
 
-When the email is missing, real launch returns `PLAYER_CONTACT_REQUIRED`. The H5 game page asks the member for an email, saves it through authenticated `GET/PUT /api/v1/profile/game-contact`, then retries the game. This endpoint changes only the current member's email; it does not change the login phone or update another account. It does not mark an email as verified. An invalid registered phone returns `PLAYER_PHONE_REQUIRED` and directs the member to support. No synthetic contact data is generated and no Nacos contact defaults are required.
+When the member has no valid email, the service automatically supplies an upstream-only alias: the international phone's digits plus `@soranopro.com` (for example, `628123456789@soranopro.com`). Existing valid member emails are preserved. The alias is not written to the member record and is not marked verified. H5 has no email prompt or extra save/retry step. An invalid registered phone returns `PLAYER_PHONE_REQUIRED` and directs the member to support. No Nacos contact defaults are required.
 
 The launch URL parser accepts both the documented string response and the existing `{ "gameurl": "..." }` response shape. Stored outbound request traces redact supplier credentials and player contacts.
 

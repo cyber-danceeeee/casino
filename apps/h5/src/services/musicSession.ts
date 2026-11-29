@@ -1,5 +1,4 @@
 import type { H5MusicConfig, H5MusicTrack } from "./h5Api";
-import { prefetchMusicURLs } from "./assetCache";
 import { backgroundMusic } from "../config/media";
 
 export interface H5MusicSession {
@@ -12,7 +11,6 @@ export const loadMusicSession = () => {
   sessionPromise = Promise.resolve().then(() => {
     const config = backgroundMusic;
     const playlist = config.tracks.filter((track) => track.audioUrl);
-    void prefetchMusicURLs(playlist.map((track) => track.audioUrl));
     return { config, playlist };
   });
   return sessionPromise;

@@ -46,8 +46,6 @@ User lookup during development accepts `userId` query, `X-User-ID`, `phone` quer
 | `POST` | `/wallet/deposit` | Create deposit order. Body: `amount`, `methodCode`, `channelCode`, optional `voucherCode`. Reward tiers and currency are revalidated on the server. |
 | `POST` | `/wallet/withdraw` | Create withdraw order. Body: `amount`, `withdrawAccountId`. |
 | `GET` | `/wallet/records?tab=deposit|withdraw|statement` | Wallet records by tab. |
-| `GET` | `/profile/game-contact` | Authenticated member email and normalized registered phone; private/no-store response. |
-| `PUT` | `/profile/game-contact` | Save current member email only. Body: `email`. H5 retries launch after saving when the supplier requires player contacts. |
 | `GET` | `/security/bank-account` | Withdrawal accounts. |
 | `POST` | `/security/bank-account` | Add withdrawal account. |
 

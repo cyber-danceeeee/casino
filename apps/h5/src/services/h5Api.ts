@@ -691,15 +691,6 @@ const popupEventID = (popupID: number, eventType: string) => {
   return `popup-${popupID}-${eventType.toLowerCase()}-${random}`
 }
 
-export class H5ApiError extends Error {
-  errorCode: string
-  constructor(message: string, errorCode = '') {
-    super(message)
-    this.name = 'H5ApiError'
-    this.errorCode = errorCode
-  }
-}
-
 const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
   const hasBody = init.body !== undefined
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -717,8 +708,7 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
   const body = (await response.json()) as ApiEnvelope<T>
   if (body.code !== 0) {
     if (body.code === 401) clearStoredAuth()
-    const detail = body.data as { errorCode?: string } | null
-    throw new H5ApiError(body.msg || 'API request failed', detail?.errorCode || '')
+    throw new Error(body.msg || 'API request failed')
   }
   return body.data
 }
@@ -1036,8 +1026,6 @@ export const h5Api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getPlayerContact: () => request<{email: string; phone: string; phoneComplete: boolean}>('/profile/game-contact', {cache:'no-store'}),
-  savePlayerContact: (email: string) => request<{email: string; phone: string; phoneComplete: boolean}>('/profile/game-contact', {method:'PUT', body:JSON.stringify({email})}),
   launchGameByCode: (providerCode: string | undefined, providerGameCode: string | undefined, payload: H5LaunchGameRequest = {}) => {
     const routeProviderCode = providerCode
     const routeGameCode = providerGameCode

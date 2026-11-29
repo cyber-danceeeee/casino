@@ -12,6 +12,7 @@ const track = ref<H5MusicTrack | null>(null)
 const playlist = ref<H5MusicTrack[]>([])
 const currentTrackIndex = ref(-1)
 const loading = ref(false)
+const failedTracks = new Set<number>()
 const unlocked = ref(false)
 const unlockListenersActive = ref(false)
 let retryTimer: number | undefined
@@ -43,11 +44,14 @@ const startPlayback = async () => {
     await play(false)
     return
   }
+  const selectedIndex = currentTrackIndex.value
   if (await play(false)) return
+  // An error handler may already have selected the fallback track.
+  if (selectedIndex !== currentTrackIndex.value || audioRef.value?.error) return
 
   // Browsers that block audible autoplay can still preload muted audio. The
   // first user gesture below unmutes the already-running track immediately.
-  await play(true)
+  await play(!unlocked.value)
 }
 
 const scheduleRetry = () => {
@@ -66,7 +70,6 @@ const selectTrack = async (index: number) => {
   track.value = selected
   music.value = selected.audioUrl
   await nextTick()
-  audioRef.value?.load()
 }
 
 const loadMusic = async () => {
@@ -78,7 +81,10 @@ const loadMusic = async () => {
     if (!tracks.length) return
 
     playlist.value = tracks
-    await selectTrack(0)
+    failedTracks.clear()
+    const specifiedIndex = tracks.findIndex(track => track.id === session.config.specifiedMusicID)
+    const index = session.config.mode === 'RANDOM' ? Math.floor(Math.random() * tracks.length) : Math.max(0, specifiedIndex)
+    await selectTrack(index)
     if (musicEnabled.value && canPlayMusic.value) {
       addUnlockListeners()
       await startPlayback()
@@ -133,10 +139,13 @@ const removeUnlockListeners = () => {
 }
 
 const handleTrackError = async () => {
-  if (playlist.value.length < 2) return
-
-  const nextIndex = (currentTrackIndex.value + 1) % playlist.value.length
-  if (nextIndex === 0) return
+  if (!canPlayMusic.value || !musicEnabled.value) return
+  failedTracks.add(currentTrackIndex.value)
+  const nextIndex = playlist.value.findIndex((_, index) => !failedTracks.has(index))
+  if (nextIndex < 0) {
+    pause()
+    return
+  }
   await selectTrack(nextIndex)
   await startPlayback()
 }
@@ -169,12 +178,12 @@ watch([musicEnabled, canPlayMusic], async ([enabled, allowed]) => {
 
 <template>
   <audio
-    v-if="music && canPlayMusic"
+    v-if="music && musicEnabled"
     ref="audioRef"
     :src="music"
     :loop="track?.loop !== false"
-    preload="auto"
-    autoplay
+    :preload="canPlayMusic ? 'auto' : 'none'"
+    data-background-music
     muted
     playsinline
     @error="handleTrackError"

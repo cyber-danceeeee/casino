@@ -164,18 +164,14 @@ func TestPlayerContactIsLoadedForNewAndExistingProviderPlayers(t *testing.T) {
 	require.NoError(t, db.Model(&model.GameUsers{}).Where("id=1").Updates(map[string]any{"phone_country_code": "+62", "phone": "08123456789"}).Error)
 	req := LaunchRequest{ProviderCode: p.Code(), GameID: "upstream-game", UserID: 1, SessionID: "contact-fixture"}
 	_, err := svc.Launch(context.Background(), req)
-	var walletError *domain.WalletError
-	require.ErrorAs(t, err, &walletError)
-	require.Equal(t, domain.WalletErrorPlayerContactRequired, walletError.Code)
-	require.Empty(t, p.creates)
-	require.Empty(t, p.launches)
-	require.NoError(t, db.Model(&model.GameUsers{}).Where("id=1").Update("email", "member@example.test").Error)
-	_, err = svc.Launch(context.Background(), req)
 	require.NoError(t, err)
 	require.Len(t, p.creates, 1)
 	require.Len(t, p.launches, 1)
-	require.Equal(t, domain.PlayerContact{Email: "member@example.test", Phone: "+628123456789"}, p.creates[0].PlayerContact)
+	require.Equal(t, domain.PlayerContact{Email: "628123456789@soranopro.com", Phone: "+628123456789"}, p.creates[0].PlayerContact)
 	require.Equal(t, p.creates[0].PlayerContact, p.launches[0].PlayerContact)
+	var stored model.GameUsers
+	require.NoError(t, db.First(&stored, 1).Error)
+	require.Empty(t, stored.Email, "supplier alias must not replace member email")
 	require.NoError(t, db.Model(&model.GameUsers{}).Where("id=1").Update("email", "updated@example.test").Error)
 	req.SessionID = "contact-existing-fixture"
 	_, err = svc.Launch(context.Background(), req)

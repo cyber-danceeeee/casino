@@ -326,9 +326,9 @@ func (s *LaunchService) resolvePlayerContact(ctx context.Context, provider domai
 	if !ok {
 		return domain.PlayerContact{}, domain.NewWalletError(domain.WalletErrorPlayerPhoneRequired, "Please contact support to complete your registered phone number.", nil)
 	}
-	email, ok := playercontact.Email(user.Email)
+	email, ok := playercontact.ProviderEmail(user.Email, phone)
 	if !ok {
-		return domain.PlayerContact{}, domain.NewWalletError(domain.WalletErrorPlayerContactRequired, "Please add your email address before playing this game.", nil)
+		return domain.PlayerContact{}, domain.NewWalletError(domain.WalletErrorPlayerContactRequired, "Unable to prepare your game details. Please contact support.", nil)
 	}
 	return domain.PlayerContact{Email: email, Phone: phone}, nil
 }

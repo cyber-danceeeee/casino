@@ -20,8 +20,6 @@ func gameUsersRouter(group *gin.RouterGroup, h handler.GameUsersHandler) {
 
 	group.GET("/me", h.Me)
 	group.GET("/profile", h.Profile)
-	group.GET("/profile/game-contact", h.GetPlayerContact)
-	group.PUT("/profile/game-contact", h.SavePlayerContact)
 	group.GET("/rewards/pending", h.PendingRewards)
 	group.POST("/rewards/register/claim", h.ClaimRegisterReward)
 	group.POST("/rewards/:id/claim", h.ClaimPendingReward)

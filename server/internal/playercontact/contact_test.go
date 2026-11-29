@@ -29,3 +29,19 @@ func TestRealEmailIsRequired(t *testing.T) {
 		t.Fatal("valid email rejected")
 	}
 }
+
+func TestProviderEmailUsesPhoneAliasOnlyWhenNeeded(t *testing.T) {
+	for _, email := range []string{"", "   ", "invalid"} {
+		got, ok := ProviderEmail(email, "+628123456789")
+		if !ok || got != "628123456789@soranopro.com" {
+			t.Fatalf("bad fallback: %q, %v", got, ok)
+		}
+	}
+	got, ok := ProviderEmail(" member@example.test ", "+628123456789")
+	if !ok || got != "member@example.test" {
+		t.Fatal("existing email was changed")
+	}
+	if _, ok := ProviderEmail("", "not-a-phone"); ok {
+		t.Fatal("invalid phone must not create an alias")
+	}
+}
