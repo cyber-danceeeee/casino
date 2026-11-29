@@ -71,6 +71,10 @@ type namedProvider struct {
 }
 
 func (p *namedProvider) Code() string { return p.code }
+func (p *namedProvider) RequiresPlayerContact() bool {
+	policy, ok := p.GameProvider.(domain.PlayerContactRequirement)
+	return ok && policy.RequiresPlayerContact()
+}
 func (p *namedProvider) GetGames(ctx context.Context, r domain.GetGamesRequest) ([]domain.Game, error) {
 	games, err := p.GameProvider.GetGames(ctx, r)
 	for i := range games {

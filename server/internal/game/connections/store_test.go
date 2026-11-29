@@ -201,3 +201,23 @@ func TestAllInTopNacosAccountAndBatchWrapper(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(encoded), "\"clientSecret\":\"secret\"")
 }
+
+func TestNamedProviderPreservesAdapterContactRequirement(t *testing.T) {
+	for _, tc := range []struct {
+		adapter  string
+		secrets  map[string]string
+		required bool
+	}{
+		{"softaggregator", map[string]string{"apiLogin": "fixture", "apiPassword": "fixture", "saltKey": "fixture"}, true},
+		{"allintop", map[string]string{"clientId": "fixture", "clientSecret": "fixture"}, false},
+		{"ag", map[string]string{"merchantCode": "fixture", "secretKey": "fixture"}, false},
+	} {
+		t.Run(tc.adapter, func(t *testing.T) {
+			p, _, err := build(Config{ProviderCode: "regional-brand", AdapterType: tc.adapter}, tc.secrets)
+			require.NoError(t, err)
+			policy, ok := p.(domain.PlayerContactRequirement)
+			require.True(t, ok)
+			require.Equal(t, tc.required, policy.RequiresPlayerContact())
+		})
+	}
+}
