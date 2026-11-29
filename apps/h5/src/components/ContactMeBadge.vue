@@ -8,12 +8,14 @@ const props = withDefaults(
     label?: string
     draggable?: boolean
     dockOnIdle?: boolean
+    hideOnScroll?: boolean
   }>(),
   {
     image: defaultCustomerImage,
     label: 'Contact Me',
     draggable: false,
     dockOnIdle: false,
+    hideOnScroll: false,
   },
 )
 
@@ -67,7 +69,7 @@ const componentStyle = computed(() => {
   const style = props.draggable ? { ...dragStyle.value } : {}
   const dockOffset = dockSide.value === 'right' ? '34px' : '-34px'
   style['--contact-dock-x'] = dockOffset
-  style['--contact-scroll-x'] = dockOffset
+  style['--contact-scroll-x'] = props.hideOnScroll && !props.draggable ? 'calc(50% + 12px)' : dockOffset
   return style
 })
 
@@ -173,7 +175,7 @@ const revealAfterScroll = () => {
 }
 
 const handleScroll = () => {
-  if (!props.draggable || isDragging.value) return
+  if ((!props.draggable && !props.hideOnScroll) || isDragging.value) return
 
   isScrollHidden.value = true
   window.clearTimeout(scrollIdleTimer)
@@ -181,7 +183,7 @@ const handleScroll = () => {
 }
 
 onMounted(() => {
-  if (props.draggable) {
+  if (props.draggable || props.hideOnScroll) {
     window.addEventListener('scroll', handleScroll, { passive: true, capture: true })
   }
 })

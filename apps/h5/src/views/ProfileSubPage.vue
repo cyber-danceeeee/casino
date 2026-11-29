@@ -2324,7 +2324,7 @@ watch(depositReturnExpanded, async (expanded) => {
         class="floating-contact"
         :class="{ 'floating-contact--deposit': pageName === 'wallet-deposit' }"
         :image="customerImage"
-        draggable
+        hide-on-scroll
         @click="openContact"
       />
     </main>
